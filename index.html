@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Random Quote Generator — Neon Glow</title>
+   <link rel="icon" type="image/x-icon" href="gif/favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="creator-credit">
+        Created by Amit Pandey❤️
+    </div>
+  <div class="app">
+    <div class="card">
+      <h1 class="title"><span class="spark"></span> Random Quote Generator</h1>
+
+      <div class="category-box">
+        <label for="category">Category:</label>
+        <select id="category">
+          <option value="any">Any</option>
+          <option value="motivational">Motivational</option>
+          <option value="romantic">Romantic</option>
+          <option value="sad">Sad</option>
+          <option value="funny">Funny</option>
+        </select>
+      </div>
+
+      <blockquote id="quote">Loading ek inspiring soch…</blockquote>
+      <div id="author" class="author"></div>
+
+      <div class="toolbar">
+        <button id="backBtn" class="pill ghost">⬅️ Back</button>
+        <button id="newBtn" class="pill">⚡ Naya Quote</button>
+        <button id="copyBtn" class="pill ghost">📋 Copy</button>
+        <button id="tweetBtn" class="pill ghost">🐦 Tweet</button>
+        <button id="speakBtn" class="pill ghost">🔊 Sunao</button>
+        <button id="favBtn" class="pill ghost">❤️ Fav</button>
+        <label class="switch pill ghost">
+          <input id="autoToggle" type="checkbox" />
+          <span>Auto</span>
+        </label>
+        <input type="range" id="intervalRange" min="3" max="20" value="7" />
+        <span id="intervalLabel">7s</span>
+      </div>
+
+      <div class="row">
+        <div class="meta" id="statusMeta">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">Idle</span>
+        </div>
+      </div>
+
+      <div class="fav-box">
+        <strong>⭐ Favourites:</strong>
+        <div class="fav-list" id="favList"></div>
+      </div>
+
+      <div class="footer">
+        <div>Source: <strong>Generated</strong> + Quotable API + Offline Fallback</div>
+        <label class="switch">
+          <input id="themeToggle" type="checkbox" />
+          <span>Soft Glow</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'https://api.quotable.io/random';
+    const quoteEl = document.getElementById('quote');
+    const authorEl = document.getElementById('author');
+    const categorySelect = document.getElementById('category');
+    const newBtn = document.getElementById('newBtn');
+    const backBtn = document.getElementById('backBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const tweetBtn = document.getElementById('tweetBtn');
+    const speakBtn = document.getElementById('speakBtn');
+    const favBtn = document.getElementById('favBtn');
+    const autoToggle = document.getElementById('autoToggle');
+    const intervalRange = document.getElementById('intervalRange');
+    const intervalLabel = document.getElementById('intervalLabel');
+    const favList = document.getElementById('favList');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const themeToggle = document.getElementById('themeToggle');
+
+    let history = [], historyIndex = -1, autoTimer = null, favourites = [], recentQuotes = [];
+
+    // Theme toggle logic
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('rqg.theme', theme);
+      statusText.textContent = theme === 'soft-glow' ? 'Soft Glow' : 'Neon Glow';
+      statusDot.classList.add('ok');
+      setTimeout(() => {
+        statusText.textContent = 'Idle';
+        statusDot.classList.remove('ok');
+      }, 2000);
+    }
+
+    themeToggle.addEventListener('change', () => {
+      setTheme(themeToggle.checked ? 'soft-glow' : 'dark');
+    });
+
+    // Quote generation logic
+    const quoteTemplates = {
+      motivational: {
+        templates: [
+          "Har {noun} ek nayi {goal} ka mauka hai.",
+          "{verb} karo, kyunki sapne {action} se hi pure hote hain.",
+          "Zindagi ek {journey}, har kadam {lesson} sikhata hai."
+        ],
+        nouns: ["mushkil", "din", "pal", "safalta", "naya shuruaat"],
+        goals: ["safalta", "ummeed", "vijay", "khushi", "pragati"],
+        verbs: ["Mehnat", "Koshish", "Himmat", "Sapna", "Junoon"],
+        actions: ["mehnat", "irada", "sangharsh", "vishwas", "azmaish"],
+        journeys: ["safar", "kahani", "daud", "mushkil rasta", "zindagi"],
+        lessons: ["sabak", "inspiration", "himmat", "sikh", "taakat"],
+        authors: ["Grok", "Anamika", "Vichar Yatri", "Sapnon ka Saarthi", "Unknown"]
+      },
+      romantic: {
+        templates: [
+          "Pyaar woh {feeling} hai jo {action} mein badalta hai.",
+          "Dil se dil tak ka {journey} kabhi {end} nahi hota.",
+          "Tum meri {entity}, aur main tera {companion}."
+        ],
+        feelings: ["ehsaas", "jazba", "dhadkan", "khushi", "ishq"],
+        actions: ["junoon", "vishwas", "rishta", "bandhan", "mohabbat"],
+        journeys: ["safar", "kahani", "rasta", "bandhan", "milan"],
+        ends: ["khatm", "tharta", "rukta", "samapt", "band hota"],
+        entities: ["duniya", "khushi", "zindagi", "chandni", "subah"],
+        companions: ["saathi", "humraahi", "dilbar", "sangdil", "mohabbat"],
+        authors: ["Dil Se", "Pyaar ka Kavi", "Romantic Yatri", "Unknown"]
+      },
+      sad: {
+        templates: [
+          "Kabhi kabhi {feeling} hi {truth} bolta hai.",
+          "{entity} ka dukh {action} mein chhupa hota hai.",
+          "Zindagi ka {journey} {end} ke bina adhoora hai."
+        ],
+        feelings: ["khamoshi", "dukh", "tanhai", "gum", "dard"],
+        truths: ["sach", "ehsaas", "raaz", "kahani", "gaharaai"],
+        entities: ["dil", "zindagi", "pal", "yaadein", "khwab"],
+        actions: ["tanhai", "aansoo", "safar", "gum", "intezaar"],
+        journeys: ["safar", "kahani", "rasta", "dukh", "zindagi"],
+        ends: ["dukh", "tanhai", "aansoo", "khatma", "gum"],
+        authors: ["Gumnaam", "Dard ka Kavi", "Tanhai Yatri", "Unknown"]
+      },
+      funny: {
+        templates: [
+          "Zindagi ek {thing}, kabhi {action1}, kabhi {action2}!",
+          "Agar {problem} na ho, toh zindagi {boring} hai.",
+          "{entity} ka {secret} bas {funny} mein hai."
+        ],
+        things: ["comedy", "joke", "tamasha", "drama", "maza"],
+        action1s: ["haseen", "nachati hai", "rulati hai", "chalti hai", "thakti hai"],
+        action2s: ["rulaye", "hasaye", "nachaye", "thakaye", "bhagaye"],
+        problems: ["mushkil", "problem", "masala", "jhanjhat", "pareshani"],
+        borings: ["suni", "bore", "sannata", "udasi", "khali"],
+        entities: ["zindagi", "dil", "dimag", "duniya", "scene"],
+        secrets: ["raaz", "maza", "joke", "funda", "trick"],
+        funnies: ["hasi", "maza", "comedy", "joke", "tamasha"],
+        authors: ["Hasya Kavi", "Maza Yatri", "Joker", "Unknown"]
+      }
+    };
+
+    function generateQuote(category) {
+      const templates = category === 'any'
+        ? Object.values(quoteTemplates).flatMap(t => t.templates)
+        : quoteTemplates[category]?.templates || quoteTemplates.motivational.templates;
+      const template = templates[Math.floor(Math.random() * templates.length)];
+      const data = quoteTemplates[category] || quoteTemplates.motivational;
+
+      let quote = template;
+      quote = quote.replace('{noun}', data.nouns?.[Math.floor(Math.random() * data.nouns.length)] || 'mushkil');
+      quote = quote.replace('{goal}', data.goals?.[Math.floor(Math.random() * data.goals.length)] || 'safalta');
+      quote = quote.replace('{verb}', data.verbs?.[Math.floor(Math.random() * data.verbs.length)] || 'koshish');
+      quote = quote.replace('{action}', data.actions?.[Math.floor(Math.random() * data.actions.length)] || 'mehnat');
+      quote = quote.replace('{action1}', data.action1s?.[Math.floor(Math.random() * data.action1s.length)] || 'haseen');
+      quote = quote.replace('{action2}', data.action2s?.[Math.floor(Math.random() * data.action2s.length)] || 'hasaye');
+      quote = quote.replace('{journey}', data.journeys?.[Math.floor(Math.random() * data.journeys.length)] || 'safar');
+      quote = quote.replace('{lesson}', data.lessons?.[Math.floor(Math.random() * data.lessons.length)] || 'sabak');
+      quote = quote.replace('{feeling}', data.feelings?.[Math.floor(Math.random() * data.feelings.length)] || 'ehsaas');
+      quote = quote.replace('{truth}', data.truths?.[Math.floor(Math.random() * data.truths.length)] || 'sach');
+      quote = quote.replace('{entity}', data.entities?.[Math.floor(Math.random() * data.entities.length)] || 'dil');
+      quote = quote.replace('{end}', data.ends?.[Math.floor(Math.random() * data.ends.length)] || 'khatm');
+      quote = quote.replace('{companion}', data.companions?.[Math.floor(Math.random() * data.companions.length)] || 'saathi');
+      quote = quote.replace('{problem}', data.problems?.[Math.floor(Math.random() * data.problems.length)] || 'mushkil');
+      quote = quote.replace('{boring}', data.borings?.[Math.floor(Math.random() * data.borings.length)] || 'bore');
+      quote = quote.replace('{secret}', data.secrets?.[Math.floor(Math.random() * data.secrets.length)] || 'raaz');
+      quote = quote.replace('{funny}', data.funnies?.[Math.floor(Math.random() * data.funnies.length)] || 'hasi');
+
+      const author = data.authors[Math.floor(Math.random() * data.authors.length)];
+      return { content: quote, author };
+    }
+
+    function render({content, author}, pushHistory = true) {
+      quoteEl.textContent = content;
+      authorEl.textContent = author ? `— ${author}` : '';
+      if (pushHistory) {
+        history = history.slice(0, historyIndex + 1);
+        history.push({content, author});
+        historyIndex = history.length - 1;
+        localStorage.setItem("rqg.history", JSON.stringify(history.slice(-10)));
+        recentQuotes.push(content);
+        if (recentQuotes.length > 50) recentQuotes.shift();
+        localStorage.setItem("rqg.recent", JSON.stringify(recentQuotes));
+      }
+    }
+
+    async function fetchQuote() {
+      const cat = categorySelect.value;
+      statusDot.classList.remove('ok', 'warn', 'err');
+      statusText.textContent = 'Generating...';
+
+      let quote;
+      let attempts = 0;
+      const maxAttempts = 10;
+      do {
+        quote = generateQuote(cat);
+        attempts++;
+      } while (recentQuotes.includes(quote.content) && attempts < maxAttempts);
+
+      if (!recentQuotes.includes(quote.content)) {
+        statusDot.classList.add('ok');
+        statusText.textContent = 'Generated';
+        return quote;
+      }
+
+      try {
+        const url = cat === 'any' ? API_URL : `${API_URL}?tags=${cat}`;
+        const res = await fetch(url, {cache: 'no-store'});
+        if (res.ok) {
+          const data = await res.json();
+          statusDot.classList.add('ok');
+          statusText.textContent = 'API';
+          return { content: data.content, author: data.author || 'Unknown' };
+        }
+      } catch (e) {
+        console.error('API error:', e);
+      }
+
+      const fallback = [
+        { content: "Mehnat ka phal hamesha meetha hota hai.", author: "Unknown" },
+        { content: "Pyaar wahi hai jo har din naya lage.", author: "Unknown" },
+        { content: "Life ek software hai — kabhi update, kabhi crash.", author: "Unknown" },
+        { content: "Har mushkil ek nayi shuruaat ka ishaara hai.", author: "Unknown" },
+        { content: "Dil se dil tak ka safar kabhi khatm nahi hota.", author: "Unknown" },
+        { content: "Hansi woh dawa hai jo free mein milti hai.", author: "Unknown" },
+        { content: "Sapne woh nahi jo sote waqt dekhe, balki woh jo jagte waqt pure kiye jaye.", author: "Unknown" },
+        { content: "Zindagi ek comedy hai, bas punchline samajhna banta hai.", author: "Unknown" },
+        { content: "Dukh woh sikha deta hai jo khushi kabhi nahi sikha sakti.", author: "Unknown" },
+        { content: "Mohabbat mein dil tootna bhi ek adventure hai.", author: "Unknown" }
+      ];
+      statusDot.classList.add('warn');
+      statusText.textContent = 'Fallback';
+      return fallback[Math.floor(Math.random() * fallback.length)];
+    }
+
+    async function newQuote() {
+      newBtn.disabled = true;
+      newBtn.textContent = "Loading…";
+      const q = await fetchQuote();
+      render({content: q.content, author: q.author});
+      newBtn.disabled = false;
+      newBtn.textContent = "⚡ Naya Quote";
+    }
+
+    function prevQuote() {
+      if (historyIndex > 0) {
+        historyIndex--;
+        render(history[historyIndex], false);
+      }
+    }
+
+    function copyQuote() {
+      navigator.clipboard.writeText(`${quoteEl.textContent} ${authorEl.textContent}`.trim());
+      statusText.textContent = 'Copied!';
+      statusDot.classList.add('ok');
+      setTimeout(() => {
+        statusText.textContent = 'Idle';
+        statusDot.classList.remove('ok');
+      }, 2000);
+    }
+
+    function tweetQuote() {
+      window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(`${quoteEl.textContent} ${authorEl.textContent}`)}`);
+    }
+
+    function speakQuote() {
+      const u = new SpeechSynthesisUtterance(`${quoteEl.textContent} ${authorEl.textContent}`);
+      u.lang = "hi-IN";
+      speechSynthesis.speak(u);
+    }
+
+    function favQuote() {
+      const q = `${quoteEl.textContent} ${authorEl.textContent}`;
+      if (!favourites.includes(q)) {
+        favourites.push(q);
+        localStorage.setItem("rqg.favourites", JSON.stringify(favourites));
+        updateFavList();
+      }
+    }
+
+    function updateFavList() {
+      favList.innerHTML = "";
+      favourites.forEach(f => {
+        const d = document.createElement("div");
+        d.className = "fav-item";
+        d.textContent = f.slice(0, 50) + "…";
+        d.onclick = () => {
+          const [content, ...authorParts] = f.split(' — ');
+          quoteEl.textContent = content;
+          authorEl.textContent = authorParts.join(' — ');
+        };
+        favList.appendChild(d);
+      });
+    }
+
+    function autoHandler() {
+      if (autoToggle.checked) {
+        const sec = parseInt(intervalRange.value);
+        autoTimer = setInterval(newQuote, sec * 1000);
+      } else {
+        clearInterval(autoTimer);
+      }
+    }
+
+    // Touch swipe support
+    let touchStartX = 0;
+    let touchEndX = 0;
+    const card = document.querySelector('.card');
+    card.addEventListener('touchstart', e => {
+      touchStartX = e.changedTouches[0].screenX;
+    });
+    card.addEventListener('touchend', e => {
+      touchEndX = e.changedTouches[0].screenX;
+      if (touchEndX < touchStartX - 50) newQuote();
+      if (touchEndX > touchStartX + 50) prevQuote();
+    });
+
+    // Event listeners
+    document.addEventListener("keydown", e => {
+      if (e.key === "ArrowRight") newQuote();
+      if (e.key === "ArrowLeft") prevQuote();
+      if (e.key.toLowerCase() === "c") copyQuote();
+      if (e.key.toLowerCase() === "s") speakQuote();
+    });
+
+    newBtn.onclick = newQuote;
+    backBtn.onclick = prevQuote;
+    copyBtn.onclick = copyQuote;
+    tweetBtn.onclick = tweetQuote;
+    speakBtn.onclick = speakQuote;
+    favBtn.onclick = favQuote;
+    categorySelect.onchange = newQuote;
+    autoToggle.onchange = autoHandler;
+    intervalRange.oninput = () => {
+      intervalLabel.textContent = intervalRange.value + "s";
+      if (autoToggle.checked) {
+        clearInterval(autoTimer);
+        autoHandler();
+      }
+    };
+
+    // Initialize
+    function init() {
+      const savedTheme = localStorage.getItem('rqg.theme') || 'dark';
+      themeToggle.checked = savedTheme === 'soft-glow';
+      setTheme(savedTheme);
+      recentQuotes = JSON.parse(localStorage.getItem("rqg.recent") || "[]");
+      favourites = JSON.parse(localStorage.getItem("rqg.favourites") || "[]");
+      updateFavList();
+      const cached = JSON.parse(localStorage.getItem("rqg.history") || "[]");
+      if (cached.length) {
+        render(cached[cached.length - 1], false);
+      } else {
+        newQuote();
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
